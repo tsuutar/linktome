@@ -1,11 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isAuthorized } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
-const PASSWORD = process.env.SHARE_PASSWORD;
-
 export async function DELETE(req: NextRequest) {
-  const auth = req.headers.get("authorization")?.split(" ")[1];
-  if (auth !== PASSWORD) {
+  if (!isAuthorized(req)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

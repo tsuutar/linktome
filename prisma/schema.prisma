@@ -8,8 +8,21 @@ datasource db {
 }
 
 model SharedURL {
-  id        Int      @id @default(autoincrement())
-  url       String   @unique
-  title     String
-  createdAt DateTime @default(now())
+  id            Int      @id @default(autoincrement())
+  rawUrl        String   @map("url")
+  normalizedUrl String?  @unique
+  title         String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @default(now()) @updatedAt
+}
+
+model NormalizationRule {
+  id           Int      @id @default(autoincrement())
+  name         String
+  enabled      Boolean  @default(true)
+  urlPattern   String
+  paramPattern String
+  priority     Int      @default(100)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @default(now()) @updatedAt
 }
