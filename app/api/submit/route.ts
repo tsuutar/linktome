@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isAuthorized } from "@/lib/auth";
+import { normalizeUrl } from "@/lib/normalization";
 import { prisma } from "@/lib/prisma";
-
-const PASSWORD = process.env.SHARE_PASSWORD;
+import { ensureSharedUrlsReady, getEnabledRules } from "@/lib/shared-urls";
 
 // CORSヘッダーを付与する関数
 function withCORS(res: NextResponse) {
@@ -20,30 +21,49 @@ export async function OPTIONS() {
 }
 
 export async function POST(req: NextRequest) {
-  const auth = req.headers.get("authorization")?.split(" ")[1];
-  if (auth !== PASSWORD) {
+  if (!isAuthorized(req)) {
     return withCORS(
       NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     );
   }
 
-  const rawBody = await req.text();
-  const { url, title } = JSON.parse(rawBody);
+  const { url, title } = await req.json();
   if (!url || !title) {
     return withCORS(
       NextResponse.json({ error: "Missing fields" }, { status: 400 })
     );
   }
 
+  await ensureSharedUrlsReady();
+  const rules = await getEnabledRules();
+  const normalized = normalizeUrl(String(url), rules);
+
   // 既にURLが登録されている場合は追加しない
-  const exists = await prisma.sharedURL.findUnique({ where: { url } });
+  const exists = await prisma.sharedURL.findFirst({
+    where: { normalizedUrl: normalized.normalizedUrl },
+  });
   if (exists) {
     return withCORS(
       NextResponse.json({ error: "URL already exists" }, { status: 409 })
     );
   }
 
-  console.debug("add", { url, title });
-  await prisma.sharedURL.create({ data: { url, title } });
-  return withCORS(NextResponse.json({ success: true }));
+  console.debug("add", {
+    rawUrl: normalized.rawUrl,
+    normalizedUrl: normalized.normalizedUrl,
+    title,
+  });
+  await prisma.sharedURL.create({
+    data: {
+      rawUrl: normalized.rawUrl,
+      normalizedUrl: normalized.normalizedUrl,
+      title: String(title),
+    },
+  });
+  return withCORS(
+    NextResponse.json({
+      success: true,
+      normalizedUrl: normalized.normalizedUrl,
+    })
+  );
 }
